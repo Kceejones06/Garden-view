@@ -1,0 +1,113 @@
+import Booking from "../models/booking.js";
+import Room from "../models/room.js";
+import Hotel from "../models/hotel.js";
+
+// 1. Helper function to check room availability
+const checkAvailability = async ({ checkInDate, checkOutDate, room }) => {
+  try {
+    const bookings = await Booking.find({
+      room,
+      checkInDate: { $lte: checkOutDate },
+      checkOutDate: { $gte: checkInDate },
+    });
+
+    return bookings.length === 0;
+  } catch (error) {
+    console.error("Availability Error:", error.message);
+    return false;
+  }
+};
+
+// 2. API: Check room availability
+export const checkAvailabilityAPI = async (req, res) => {
+  try {
+    const { room, checkInDate, checkOutDate } = req.body;
+
+    const isAvailable = await checkAvailability({ checkInDate, checkOutDate, room });
+    res.json({ success: true, isAvailable });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// 3. API: Create new booking
+export const createBooking = async (req, res) => {
+  try {
+    const { room, checkInDate, checkOutDate, guests, paymentMethod = "Pay at hotel" } = req.body;
+    const user = req.user._id;
+
+    const isAvailable = await checkAvailability({ checkInDate, checkOutDate, room });
+    if (!isAvailable) {
+      return res.status(400).json({ success: false, message: "Room is not available" });
+    }
+
+    const roomData = await Room.findById(room).populate("hotel");
+    if (!roomData) {
+      return res.status(404).json({ success: false, message: "Room not found" });
+    }
+
+    const checkIn = new Date(checkInDate);
+    const checkOut = new Date(checkOutDate);
+    const nights = Math.ceil((checkOut - checkIn) / (1000 * 60 * 60 * 24));
+    const totalPrice = roomData.pricePerNight * nights;
+
+    const booking = await Booking.create({
+      user,
+      room,
+      hotel: roomData.hotel._id,
+      guests: +guests,
+      checkInDate,
+      checkOutDate,
+      totalPrice,
+      paymentMethod,
+    });
+
+    res.status(201).json({ success: true, message: "Booking created successfully", booking });
+  } catch (error) {
+    console.error("Booking Error:", error.message);
+    res.status(500).json({ success: false, message: "Failed to create booking" });
+  }
+};
+
+// 4. API: Get user bookings
+export const getUserBookings = async (req, res) => {
+  try {
+    const user = req.user._id;
+
+    const bookings = await Booking.find({ user })
+      .populate("room")
+      .populate("hotel")
+      .sort({ createdAt: -1 });
+
+    res.json({ success: true, bookings });
+  } catch (error) {
+    res.status(500).json({ success: false, message: "Failed to fetch bookings" });
+  }
+};
+
+// 5. API: Get hotel bookings (for hotel owner dashboard)
+export const getHotelBookings = async (req, res) => {
+  try {
+    const hotel = await Hotel.findOne({ owner: req.auth.userId });
+
+    if (!hotel) {
+      return res.status(404).json({ success: false, message: "No hotel found for this user" });
+    }
+
+    const bookings = await Booking.find({ hotel: hotel._id })
+      .populate("room")
+      .populate("hotel")
+      .populate("user")
+      .sort({ createdAt: -1 });
+
+    const totalBookings = bookings.length;
+    const totalRevenue = bookings.reduce((acc, booking) => acc + booking.totalPrice, 0);
+
+    res.json({
+      success: true,
+      dashboardData: { totalBookings, totalRevenue, bookings },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: "Failed to fetch hotel bookings" });
+  }
+};
