@@ -157,7 +157,7 @@ const Navbar = () => {
     onClick={() => setIsMenuOpen(!isMenuOpen)}
     src={assets.menuIcon}
     alt="menu"
-    className={`h-6 cursor-pointer ml-3 ${isScrolled ? "invert" : ""}`}
+    className={`h-4 cursor-pointer ml-3 ${isScrolled ? "invert" : ""}`}
   />
 </div>
 
@@ -201,7 +201,7 @@ const Navbar = () => {
         {!user && (
           <button
             onClick={openSignIn}
-            className="bg-black text-white px-5 py-2 rounded-full mt-2 text-sm"
+            className="bg-black text-white px-5 py-2 rounded-full mt-2 ml-33 text-sm"
           >
             Login
           </button>
